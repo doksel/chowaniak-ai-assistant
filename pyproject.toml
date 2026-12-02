@@ -9,7 +9,9 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "chromadb>=1.5.9",
     "fastapi[standard]>=0.165.0",
     "httpx>=0.29.0",
+    "ollama>=0.6.4",
     "pydantic-settings>=2.16.3",
 ]
