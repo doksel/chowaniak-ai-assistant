@@ -10,6 +10,9 @@ PAGES_PATH = Path("data/pages.json")
 
 # Теги внутри <main>, в которых нет полезного текста
 NOISE_TAGS = ["script", "style", "noscript", "svg", "iframe", "form", "nav"]
+# Блочные теги: между ними ставим перенос строки, внутри — склеиваем через пробел
+BLOCK_TAGS = ["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "button", "dt", "dd"]
+BLOCK_BREAK = "\x00"  # временный маркер границы блока, в обычном тексте не встречается
 MIN_TEXT_LENGTH = 100  # страницы короче — это формы или пустые страницы
 
 
@@ -28,7 +31,16 @@ def extract_page(html: str) -> tuple[str, str]:
     for tag in main.find_all(NOISE_TAGS):
         tag.decompose()
 
-    text = main.get_text(separator="\n", strip=True)
+    for br in main.find_all("br"):
+        br.replace_with(" ")
+
+    for tag in main.find_all(BLOCK_TAGS):
+        tag.insert_before(BLOCK_BREAK)
+        tag.insert_after(BLOCK_BREAK)
+
+    blocks = (" ".join(part.split()) for part in main.get_text().split(BLOCK_BREAK))
+    text = "\n".join(block for block in blocks if block)
+
     return title, text
 
 
