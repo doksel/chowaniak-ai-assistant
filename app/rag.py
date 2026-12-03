@@ -5,9 +5,27 @@ from datetime import date
 from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.search import search
+from app.router import classify
 
 TOP_K = 8
 CITATION_PATTERN = re.compile(r"\[(\d+)\]")
+
+
+FALLBACK_ANSWERS = {
+    "greeting": (
+        "Вітаю! Я асистент Centrum Edukacyjne Chowaniak. Чим можу допомогти? "
+        "Можу розповісти про курси польської, державні іспити та telc, вступ до ВНЗ і присяжні переклади."
+    ),
+    "off_topic": (
+        "З цим, на жаль, не допоможу: я відповідаю на питання про Centrum Edukacyjne Chowaniak. "
+        "Для консультації телефонуйте +48 727 777 775 або залиште заявку: "
+        "https://chowaniak-school.pl/uk/page/rejestracja-online"
+    ),
+    "unclear": (
+        "Не зовсім зрозумів ваше повідомлення. Уточніть, будь ласка, що вас цікавить, "
+        "або телефонуйте +48 727 777 775."
+    ),
+}
 
 
 def cited_sources(answer_text: str, chunks: list[dict]) -> list[dict]:
@@ -23,6 +41,10 @@ def cited_sources(answer_text: str, chunks: list[dict]) -> list[dict]:
 
 
 async def answer(question: str) -> dict:
+    intent = await classify(question)
+    if intent != "question":
+        return {"answer": FALLBACK_ANSWERS[intent], "sources": [], "chunks": [], "intent": intent}
+
     chunks = await asyncio.to_thread(search, question, TOP_K)
 
     system = SYSTEM_PROMPT.format(today=date.today().isoformat())

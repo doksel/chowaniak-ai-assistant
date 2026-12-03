@@ -6,7 +6,8 @@ from app.errors import AIServiceError, AIServiceUnavailableError
 client = AsyncOpenAI(base_url=settings.llm_base_url, api_key=settings.llm_api_key)
 
 
-async def complete(system: str, user: str) -> str:
+async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: bool = False) -> str:
+    extra = {"response_format": {"type": "json_object"}} if json_mode else {}
     try:
         response = await client.chat.completions.create(
             model=settings.llm_model,
@@ -15,8 +16,9 @@ async def complete(system: str, user: str) -> str:
                 {"role": "user", "content": user},
             ],
             temperature=0,
-            max_tokens=600,
+            max_tokens=max_tokens,
             reasoning_effort="none",  # отключить рассуждения у thinking-моделей (qwen3)
+            **extra,
         )
     except APIConnectionError as error:
         raise AIServiceUnavailableError("LLM is unreachable") from error
