@@ -8,7 +8,7 @@ async def main(question: str) -> None:
     result = await answer(question)
     print(result["answer"])
     print("\nSources:")
-    for number, chunk in enumerate(result["sources"], start=1):
+    for number, chunk in enumerate(result["chunks"], start=1):
         print(f"  [{number}] {chunk['id']}")
 
 
