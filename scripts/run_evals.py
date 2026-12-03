@@ -39,6 +39,7 @@ async def run_case(case: dict) -> dict:
         "answer_ok": not problems,
         "problems": problems,
         "answer": result["answer"],
+        "answered_from_sources": result.get("answered_from_sources"),
     }
 
 
