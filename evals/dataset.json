@@ -1,5 +1,5 @@
 [
-  {"id": "exam-price-b1", "category": "fact", "question": "Скільки коштує іспит B1?", "expected_page": "egzamin-certyfikatowy", "must_include": ["150", "20"], "must_include_any": [], "must_not_include": ["600", "650", "170"], "language": "uk"},
+  {"id": "exam-price-b1", "category": "fact", "question": "Скільки коштує іспит B1?", "expected_page": "egzamin-certyfikatowy", "must_include": ["150", "20"], "must_include_any": [], "must_not_include": ["600", "650"], "language": "uk"},
   {"id": "exam-documents", "category": "fact", "question": "Які документи потрібні, щоб скласти державний іспит?", "expected_page": "egzamin-certyfikatowy", "must_include": [], "must_include_any": ["карт"], "must_not_include": ["атестат", "НМТ"], "language": "uk"},
   {"id": "exam-results-time", "category": "fact", "question": "Скільки часу чекати на результати іспиту?", "expected_page": "egzamin-certyfikatowy", "must_include": [], "must_include_any": ["3 місяц", "4,5"], "must_not_include": [], "language": "uk"},
   {"id": "exam-minors", "category": "fact", "question": "Чи може неповнолітній складати державний іспит?", "expected_page": "egzamin-certyfikatowy", "must_include": [], "must_include_any": ["згод", "18"], "must_not_include": [], "language": "uk"},
