@@ -135,9 +135,11 @@ def print_latency_breakdown(results: list[dict]) -> None:
     rag_timings = [r["timings"] for r in results if "llm_s" in r["timings"]]
     if not rag_timings:
         return
-    keys = ["router_s", "search_s", "llm_s", "prompt_tokens", "completion_tokens"]
-    averages = {key: sum(t[key] for t in rag_timings) / len(rag_timings) for key in keys}
+    keys = ["router_s", "search_s", "llm_s", "rate_limit_wait_s", "prompt_tokens", "completion_tokens"]
+    averages = {key: sum(t.get(key, 0) for t in rag_timings) / len(rag_timings) for key in keys}
     print("avg per RAG answer: " + "  ".join(f"{key} {value:.1f}" for key, value in averages.items()))
+    # llm_s включает ожидание 429; чистая скорость модели — без него (router тоже мог ждать, это в router_s)
+    print(f"avg LLM time without rate-limit wait: {averages['llm_s'] - averages['rate_limit_wait_s']:.1f}s")
 
 
 async def main(runs: int) -> None:

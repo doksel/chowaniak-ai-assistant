@@ -12,6 +12,9 @@ from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.router import classify
 from app.search import search
 
+# gpt-oss пишет «727 777 775» через узкие неразрывные пробелы и «31‑072» через U+2011:
+# выглядит так же, но ломает поиск по тексту, копирование и tel:-ссылки.
+UNICODE_LOOKALIKES = str.maketrans({"\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " ", "\u2011": "-", "\u2010": "-"})
 CITATION_MARKER = re.compile(r"\s*\[\d+\](?:\s*,\s*\[\d+\])*")
 
 PHONE = "+48 727 777 775"
@@ -68,8 +71,8 @@ def parse_rag_answer(raw: str) -> RagAnswer:
         return RagAnswer(answer=raw, sources=[], missing="unparseable model output")
 
 
-def strip_citation_markers(text: str) -> str:
-    return CITATION_MARKER.sub("", text).strip()
+def clean_answer_text(text: str) -> str:
+    return CITATION_MARKER.sub("", text.translate(UNICODE_LOOKALIKES)).strip()
 
 
 def cited_sources(numbers: list[int], chunks: list[dict]) -> list[dict]:
@@ -114,6 +117,7 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
     timings["llm_s"] = time.perf_counter() - started
     timings["prompt_tokens"] = completion.prompt_tokens
     timings["completion_tokens"] = completion.completion_tokens
+    timings["rate_limit_wait_s"] = completion.rate_limit_wait_s
     parsed = parse_rag_answer(completion.text)
 
     sources = cited_sources(parsed.sources, chunks)
@@ -121,7 +125,7 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
     # и «цены паспорта нет, но свидетельство стоит 100 PLN» → контакт менеджера.
     grounded = bool(sources) and not parsed.missing.strip()
 
-    text = strip_citation_markers(parsed.answer)
+    text = clean_answer_text(parsed.answer)
     if not grounded:
         text += "\n\n" + CONTACT_LINES[language]
 
