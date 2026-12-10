@@ -151,7 +151,8 @@ async def main(runs: int) -> None:
     print_report(results)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{settings.llm_model}.json"
+    model_slug = settings.llm_model.replace("/", "_")  # "openai/gpt-oss-120b" иначе станет подпапкой
+    path = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{model_slug}.json"
     path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nSaved → {path}")
 
