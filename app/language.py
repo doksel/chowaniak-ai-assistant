@@ -16,8 +16,14 @@ UKRAINIAN_LETTERS = re.compile(r"[іїєґІЇЄҐ']")
 RUSSIAN_LETTERS = re.compile(r"[ыэъёЫЭЪЁ]")
 CYRILLIC = re.compile(r"[а-яА-Я]")
 # Частые слова без «особых» букв: «Как с вами связаться?» иначе не различить.
-RUSSIAN_WORDS = re.compile(r"\b(как|где|что|сколько|когда|есть|можно|вы|вас|какие|нужно|или|для)\b", re.IGNORECASE)
-UKRAINIAN_WORDS = re.compile(r"\b(як|де|що|скільки|коли|є|можна|ви|вас|які|потрібно|чи|або|для)\b", re.IGNORECASE)
+RUSSIAN_WORDS = re.compile(
+    r"\b(как|где|что|сколько|когда|есть|можно|вы|вас|какие|нужно|или|для|с|чего|мне|меня|это|его|уже|только|тоже|если|ли)\b",
+    re.IGNORECASE,
+)
+UKRAINIAN_WORDS = re.compile(
+    r"\b(як|де|що|скільки|коли|є|можна|ви|вас|які|потрібно|чи|або|для|з|чого|мені|мене|це|його|вже|тільки|також|якщо)\b",
+    re.IGNORECASE,
+)
 POLISH_LETTERS = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
 POLISH_WORDS = re.compile(
     r"\b(ile|jak|jest|czy|kurs|kosztuje|gdzie|kiedy|dla|egzamin|jaki|jakie|mozna|prosze|dzien dobry)\b",
