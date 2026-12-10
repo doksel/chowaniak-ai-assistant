@@ -26,7 +26,7 @@ def test_strip_citation_markers():
 def test_invalid_json_is_shown_as_text_and_not_grounded():
     parsed = rag.parse_rag_answer("not json")
     assert parsed.answer == "not json"
-    assert parsed.answered_from_sources is False
+    assert parsed.missing
 
 
 def fake_llm(raw: str):
@@ -50,21 +50,29 @@ async def run(monkeypatch, raw: str, question: str = "Скільки кошту�
 
 
 def test_answer_with_sources_is_grounded(monkeypatch, no_search):
-    result = asyncio.run(run(monkeypatch, '{"answer": "150 євро [1]", "sources": [1], "answered_from_sources": true}'))
+    result = asyncio.run(run(monkeypatch, '{"answer": "150 євро [1]", "sources": [1], "missing": ""}'))
     assert result["answer"] == "150 євро"
     assert result["sources"] == [{"title": "Exam", "url": "https://x/uk/page/egzamin"}]
     assert result["answered_from_sources"] is True
 
 
 def test_claim_without_sources_gets_manager_contact(monkeypatch, no_search):
-    raw = '{"answer": "Ні, японської немає.", "sources": [], "answered_from_sources": true}'
+    raw = '{"answer": "Ні, японської немає.", "sources": [], "missing": ""}'
     result = asyncio.run(run(monkeypatch, raw, "Чи є курси японської?"))
     assert result["answered_from_sources"] is False
     assert "+48 727 777 775" in result["answer"]
 
 
 def test_contact_line_follows_question_language(monkeypatch, no_search):
-    raw = '{"answer": "Nie ma.", "sources": [], "answered_from_sources": false}'
+    raw = '{"answer": "Nie ma.", "sources": [], "missing": "kurs japońskiego"}'
     result = asyncio.run(run(monkeypatch, raw, "Czy jest kurs japońskiego?"))
     assert result["language"] == "pl"
     assert "chowaniak-school.pl/page/rejestracja-online" in result["answer"]
+
+
+def test_partial_answer_with_source_gets_manager_contact(monkeypatch, no_search):
+    raw = '{"answer": "Ціни паспорта немає, свідоцтво 100 PLN.", "sources": [1], "missing": "ціна перекладу паспорта"}'
+    result = asyncio.run(run(monkeypatch, raw, "Скільки коштує переклад паспорта?"))
+    assert result["answered_from_sources"] is False
+    assert result["sources"]  # источник всё равно показываем
+    assert "+48 727 777 775" in result["answer"]

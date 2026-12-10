@@ -14,15 +14,15 @@ You may mention the closest listed category as a reference, but never claim the 
 - Never mention "sources" or "documents" to the user and do not put source numbers in the answer text.
 - Copy contact details exactly as written and in full: phone numbers, e-mails, street addresses, URLs. \
 Never translate or transliterate them, and never replace them with "call one of the numbers".
-- Keep Polish proper names (streets, cities, institutions, exam names) in their original Latin spelling, \
-also in Ukrainian and Russian answers.
 - Always write the center's name in Latin: "Chowaniak".
 
 Return only JSON:
 {{"answer": "<reply to the user>", "sources": [<numbers of the sources the answer is based on>], \
-"answered_from_sources": true or false}}
+"missing": "<what the user asked that the sources do not say, or empty string>"}}
 "sources" must list every source number you took a fact from, e.g. [1, 3]. Use [] if no source contains the answer.
-Set "answered_from_sources" to false if the sources do not contain the information the user asked for."""
+"missing": if the sources answer only part of the question or none of it \
+(for example, they give a price for a similar but different item), name the missing part in a few words. \
+If the sources fully answer the question, use ""."""
 
 
 def format_sources(chunks: list[dict]) -> str:

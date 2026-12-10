@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
+from app.errors import AIServiceError
 from app.language import detect_language
 from app.rag import answer
 
@@ -52,7 +53,10 @@ def answer_problems(case: dict, text: str) -> list[str]:
 
 async def run_case(case: dict) -> dict:
     started = time.perf_counter()
-    result = await answer(case["question"])
+    try:
+        result = await answer(case["question"])
+    except AIServiceError as error:  # один упавший запрос (например, 429) не должен ронять весь прогон
+        result = {"answer": f"ERROR: {error}", "sources": [], "chunks": [], "answered_from_sources": None}
     seconds = time.perf_counter() - started
 
     problems = answer_problems(case, result["answer"])
@@ -117,6 +121,13 @@ def print_report(results: list[dict]) -> None:
         f"  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s"
     )
     print_latency_breakdown(results)
+    print_contact_overuse(results)
+
+
+def print_contact_overuse(results: list[dict]) -> None:
+    """Контакт менеджера на вопросах, где ответ есть на сайте, — лишний. Ловим, если правило grounding слишком строгое."""
+    flagged = [r["id"] for r in results if r["category"] in ("fact", "date", "multilingual") and r["answered_from_sources"] is False]
+    print(f"manager contact on answerable questions: {len(flagged)}  {' '.join(flagged)}")
 
 
 def print_latency_breakdown(results: list[dict]) -> None:
@@ -140,7 +151,8 @@ async def main(runs: int) -> None:
     print_report(results)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{settings.llm_model}.json"
+    model_slug = settings.llm_model.replace("/", "_")  # "openai/gpt-oss-120b" иначе станет подпапкой
+    path = RESULTS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}-{model_slug}.json"
     path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nSaved → {path}")
 

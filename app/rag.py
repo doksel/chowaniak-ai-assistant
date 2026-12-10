@@ -55,7 +55,9 @@ CONTACT_LINES: dict[Language, str] = {
 class RagAnswer(BaseModel):
     answer: str
     sources: list[int] = []
-    answered_from_sources: bool
+    # Что из вопроса не нашлось в источниках. Текстовое поле вместо true/false:
+    # маленькой модели проще назвать пробел, чем правильно выставить флаг на частичном ответе.
+    missing: str = ""
 
 
 def parse_rag_answer(raw: str) -> RagAnswer:
@@ -63,7 +65,7 @@ def parse_rag_answer(raw: str) -> RagAnswer:
         return RagAnswer.model_validate_json(raw)
     except ValidationError:
         # fail-open: показываем текст, но без источников → код добавит контакт менеджера
-        return RagAnswer(answer=raw, sources=[], answered_from_sources=False)
+        return RagAnswer(answer=raw, sources=[], missing="unparseable model output")
 
 
 def strip_citation_markers(text: str) -> str:
@@ -115,9 +117,9 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
     parsed = parse_rag_answer(completion.text)
 
     sources = cited_sources(parsed.sources, chunks)
-    # Ответ без единого источника не считаем обоснованным, даже если модель поставила флаг true
-    # (типичный случай: «Ні, японської немає» без ссылки) — тогда даём контакт менеджера.
-    grounded = parsed.answered_from_sources and bool(sources)
+    # Обоснован = есть источник и модель не назвала пробел. «Ні, японської немає» без ссылки
+    # и «цены паспорта нет, но свидетельство стоит 100 PLN» → контакт менеджера.
+    grounded = bool(sources) and not parsed.missing.strip()
 
     text = strip_citation_markers(parsed.answer)
     if not grounded:
