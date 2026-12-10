@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from app import rag
+from app.llm import Completion
 
 CHUNKS = [
     {"id": "a-0", "title": "Exam", "url": "https://x/uk/page/egzamin", "text": "..."},
@@ -31,8 +32,8 @@ def test_invalid_json_is_shown_as_text_and_not_grounded():
 def fake_llm(raw: str):
     async def complete(system, user, **kwargs):
         if kwargs.get("max_tokens") == 20:  # router
-            return '{"intent": "question"}'
-        return raw
+            return Completion('{"intent": "question"}')
+        return Completion(raw, prompt_tokens=100, completion_tokens=10)
 
     return complete
 

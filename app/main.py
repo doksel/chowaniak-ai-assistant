@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -6,7 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from app.config import settings
+from app.embeddings import embed
 from app.errors import AIServiceError, AIServiceUnavailableError
+from app.llm import complete
 from app.rag import answer
 from app.schemas import ChatRequest, ChatResponse
 
@@ -14,7 +18,26 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-app = FastAPI(title="Chowaniak AI Assistant", version="0.3.0")
+
+
+async def warm_up_models() -> None:
+    """Загрузить embeddings и LLM в память Ollama заранее, чтобы первый вопрос не ждал загрузки модели."""
+    try:
+        await asyncio.to_thread(embed, ["warm-up"])
+        await complete("Reply with OK.", "OK", max_tokens=1)
+        logger.info("Models warmed up")
+    except AIServiceError:
+        logger.warning("Warm-up failed: Ollama is not ready yet, the first request will be slower")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # не блокируем старт сервера; ссылку храним, иначе задачу может собрать GC
+    app.state.warm_up = asyncio.create_task(warm_up_models())
+    yield
+
+
+app = FastAPI(title="Chowaniak AI Assistant", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

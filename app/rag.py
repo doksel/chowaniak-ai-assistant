@@ -1,16 +1,17 @@
 import asyncio
 import re
+import time
 from datetime import date
 
 from pydantic import BaseModel, ValidationError
 
+from app.config import settings
 from app.language import DEFAULT_LANGUAGE, LANGUAGE_NAMES, Language, detect_language
 from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.router import classify
 from app.search import search
 
-TOP_K = 8
 CITATION_MARKER = re.compile(r"\s*\[\d+\](?:\s*,\s*\[\d+\])*")
 
 PHONE = "+48 727 777 775"
@@ -85,8 +86,11 @@ def cited_sources(numbers: list[int], chunks: list[dict]) -> list[dict]:
 
 async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> dict:
     language = detect_language(question, fallback=page_language)
+    timings: dict[str, float] = {}
 
+    started = time.perf_counter()
     intent = await classify(question)
+    timings["router_s"] = time.perf_counter() - started
     if intent != "question":
         return {
             "answer": FALLBACK_ANSWERS[intent][language],
@@ -95,13 +99,20 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
             "intent": intent,
             "language": language,
             "answered_from_sources": False,
+            "timings": timings,
         }
 
-    chunks = await asyncio.to_thread(search, question, TOP_K)
+    started = time.perf_counter()
+    chunks = await asyncio.to_thread(search, question, settings.rag_top_k)
+    timings["search_s"] = time.perf_counter() - started
 
     system = SYSTEM_PROMPT.format(today=date.today().isoformat())
-    raw = await complete(system, build_user_message(question, chunks, LANGUAGE_NAMES[language]), json_mode=True)
-    parsed = parse_rag_answer(raw)
+    started = time.perf_counter()
+    completion = await complete(system, build_user_message(question, chunks, LANGUAGE_NAMES[language]), json_mode=True)
+    timings["llm_s"] = time.perf_counter() - started
+    timings["prompt_tokens"] = completion.prompt_tokens
+    timings["completion_tokens"] = completion.completion_tokens
+    parsed = parse_rag_answer(completion.text)
 
     sources = cited_sources(parsed.sources, chunks)
     # Ответ без единого источника не считаем обоснованным, даже если модель поставила флаг true
@@ -119,4 +130,5 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
         "intent": intent,
         "language": language,
         "answered_from_sources": grounded,
+        "timings": timings,
     }

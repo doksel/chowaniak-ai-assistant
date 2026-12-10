@@ -75,6 +75,7 @@ async def run_case(case: dict) -> dict:
         "sources": [source["url"] for source in result["sources"]],
         "answered_from_sources": result.get("answered_from_sources"),
         "seconds": round(seconds, 2),
+        "timings": {key: round(value, 2) for key, value in result.get("timings", {}).items()},
     }
 
 
@@ -111,7 +112,21 @@ def print_report(results: list[dict]) -> None:
     )
 
     latencies = [r["seconds"] for r in results]
-    print(f"\nModel: {settings.llm_model}  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s")
+    print(
+        f"\nModel: {settings.llm_model}  top_k {settings.rag_top_k}"
+        f"  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s"
+    )
+    print_latency_breakdown(results)
+
+
+def print_latency_breakdown(results: list[dict]) -> None:
+    """Где тратится время в RAG-ответах: router / search / LLM и сколько токенов на входе и выходе."""
+    rag_timings = [r["timings"] for r in results if "llm_s" in r["timings"]]
+    if not rag_timings:
+        return
+    keys = ["router_s", "search_s", "llm_s", "prompt_tokens", "completion_tokens"]
+    averages = {key: sum(t[key] for t in rag_timings) / len(rag_timings) for key in keys}
+    print("avg per RAG answer: " + "  ".join(f"{key} {value:.1f}" for key, value in averages.items()))
 
 
 async def main(runs: int) -> None:
