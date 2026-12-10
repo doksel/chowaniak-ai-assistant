@@ -19,8 +19,12 @@ def test_cited_sources_deduplicates_pages_and_ignores_bad_numbers():
     ]
 
 
-def test_strip_citation_markers():
-    assert rag.strip_citation_markers("Коштує 150 євро [1], [2]. Адреса [3].") == "Коштує 150 євро. Адреса."
+def test_clean_answer_text_strips_markers():
+    assert rag.clean_answer_text("Коштує 150 євро [1], [2]. Адреса [3].") == "Коштує 150 євро. Адреса."
+
+
+def test_clean_answer_text_normalizes_unicode_spaces_and_hyphens():
+    assert rag.clean_answer_text("+48\u202f727\u00a0777 775, 31\u2011072") == "+48 727 777 775, 31-072"
 
 
 def test_invalid_json_is_shown_as_text_and_not_grounded():
