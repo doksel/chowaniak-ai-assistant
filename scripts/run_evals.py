@@ -117,6 +117,13 @@ def print_report(results: list[dict]) -> None:
         f"  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s"
     )
     print_latency_breakdown(results)
+    print_contact_overuse(results)
+
+
+def print_contact_overuse(results: list[dict]) -> None:
+    """Контакт менеджера на вопросах, где ответ есть на сайте, — лишний. Ловим, если правило grounding слишком строгое."""
+    flagged = [r["id"] for r in results if r["category"] in ("fact", "date", "multilingual") and r["answered_from_sources"] is False]
+    print(f"manager contact on answerable questions: {len(flagged)}  {' '.join(flagged)}")
 
 
 def print_latency_breakdown(results: list[dict]) -> None:

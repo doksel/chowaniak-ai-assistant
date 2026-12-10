@@ -18,9 +18,11 @@ Never translate or transliterate them, and never replace them with "call one of 
 
 Return only JSON:
 {{"answer": "<reply to the user>", "sources": [<numbers of the sources the answer is based on>], \
-"answered_from_sources": true or false}}
+"missing": "<what the user asked that the sources do not say, or empty string>"}}
 "sources" must list every source number you took a fact from, e.g. [1, 3]. Use [] if no source contains the answer.
-Set "answered_from_sources" to false if the sources do not contain the information the user asked for."""
+"missing": if the sources answer only part of the question or none of it \
+(for example, they give a price for a similar but different item), name the missing part in a few words. \
+If the sources fully answer the question, use ""."""
 
 
 def format_sources(chunks: list[dict]) -> str:
