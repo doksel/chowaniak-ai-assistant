@@ -46,20 +46,25 @@ uv run python -m scripts.run_evals 1     # temperature 0: repeated runs are iden
 | Stricter checks: citation + language, 22 cases | 15/22 | found 4 failure classes, one of them an over-strict case in the eval itself |
 | Prompt: copy contact details verbatim | 18/22 | phones are no longer summarised as "call one of our numbers" |
 | Prompt: keep Polish proper names in Latin | 18/22 | no effect ("ul. Велополье" stays), reverted |
+| `missing` field instead of `answered_from_sources` flag | _not measured on qwen3_ | switched to Groq before this run |
+| **Groq `gpt-oss-120b`**, same prompt and retrieval | **19/22** | fixed the transliteration, exam documents and partial-answer cases; new failures: router sent "zerówka" to off-topic, phone written with narrow no-break spaces |
 
 Known open issues:
 - In Russian answers the model transliterates the street name (ul. Wielopole → ул. Велополье). A prompt rule did not help.
 - Retrieval: general course prices for adults (`polski-dla-doroslych-3`) rank 7–9, below the exam-prep prices. Next step: a reranker or hybrid BM25 + vector search.
 - The model sometimes cites a closely related page, for example university documents when the question is about exam documents.
 
-### Latency (MacBook, Apple Silicon, local qwen3:8b)
+### Latency
 
-| top_k | Prompt tokens | LLM time | Answers |
-|---|---|---|---|
-| 8 | 4.3k | 28 s | 18/22 |
-| 5 | 2.8k | 18.5 s | 18/22, but breaks adult course prices |
+| Model | top_k | Prompt tokens | LLM time | Answers |
+|---|---|---|---|---|
+| qwen3:8b (Ollama, MacBook) | 8 | 4.3k | 28 s | 18/22 |
+| qwen3:8b (Ollama, MacBook) | 5 | 2.8k | 18.5 s | 18/22, but breaks adult course prices |
+| gpt-oss-120b (Groq free tier) | 8 | 3.4k | ~0.6–0.8 s model time | 19/22 |
 
-Thinking is off (about 100 completion tokens per answer). Almost all the time goes to prompt processing, so streaming would barely help on this hardware. The plan is a hosted model for production. The default stays at top_k 8, because a wrong price is worse than a slow answer.
+On the Groq free tier (8k tokens/min) the eval run is throttled after the first two questions. `run_evals` reports `rate_limit_wait_s` separately, so the table shows model time and not time spent queueing.
+
+On qwen3:8b, thinking is off (about 100 completion tokens per answer) and almost all the time goes to prompt processing, so streaming would barely help on a laptop. A hosted model removes that bottleneck. The default stays at top_k 8, because a wrong price is worse than a slow answer.
 
 ## Run locally
 
