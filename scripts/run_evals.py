@@ -1,21 +1,42 @@
 import asyncio
 import json
+import re
 import sys
+import time
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
+from app.language import detect_language
 from app.rag import answer
 
 DATASET_PATH = Path("evals/dataset.json")
 RESULTS_DIR = Path("evals/results")
+URL_PATTERN = re.compile(r"https?://\S+")
+
+
+def page_matches(url: str, page: str) -> bool:
+    return url.rstrip("/").endswith("/" + page)
 
 
 def retrieval_hit(case: dict, chunks: list[dict]) -> bool | None:
     if case["expected_page"] is None:
         return None  # для off-topic правильной страницы нет
-    return any(chunk["url"].rstrip("/").endswith("/" + case["expected_page"]) for chunk in chunks)
+    return any(page_matches(chunk["url"], case["expected_page"]) for chunk in chunks)
+
+
+def citation_hit(case: dict, sources: list[dict]) -> bool | None:
+    """Ответ на вопрос «по фактам» должен ссылаться на правильную страницу — иначе в виджете нет источника."""
+    if case["expected_page"] is None or case["category"] == "not_in_sources":
+        return None
+    return any(page_matches(source["url"], case["expected_page"]) for source in sources)
+
+
+def language_ok(case: dict, text: str) -> bool:
+    # Эвристика: ссылки убираем (в них польские слова). Если язык ответа не определяется — не штрафуем.
+    detected = detect_language(URL_PATTERN.sub("", text), fallback=case["language"])
+    return detected == case["language"]
 
 
 def answer_problems(case: dict, text: str) -> list[str]:
@@ -30,16 +51,30 @@ def answer_problems(case: dict, text: str) -> list[str]:
 
 
 async def run_case(case: dict) -> dict:
+    started = time.perf_counter()
     result = await answer(case["question"])
+    seconds = time.perf_counter() - started
+
     problems = answer_problems(case, result["answer"])
+    cited = citation_hit(case, result["sources"])
+    lang_ok = language_ok(case, result["answer"])
+    if cited is False:
+        problems.append("no citation of expected page")
+    if not lang_ok:
+        problems.append(f"wrong language (expected {case['language']})")
+
     return {
         "id": case["id"],
         "category": case["category"],
         "retrieval_hit": retrieval_hit(case, result["chunks"]),
+        "citation_hit": cited,
+        "language_ok": lang_ok,
         "answer_ok": not problems,
         "problems": problems,
         "answer": result["answer"],
+        "sources": [source["url"] for source in result["sources"]],
         "answered_from_sources": result.get("answered_from_sources"),
+        "seconds": round(seconds, 2),
     }
 
 
@@ -47,23 +82,36 @@ def mark(value: bool | None) -> str:
     return "  -" if value is None else ("  ✓" if value else "  ✗")
 
 
+def ratio(values: list[bool | None]) -> str:
+    known = [v for v in values if v is not None]
+    return f"{sum(known)}/{len(known)}" if known else "-"
+
+
 def print_report(results: list[dict]) -> None:
-    print(f"\n{'retr':>4} {'ans':>4}  case")
+    print(f"\n{'retr':>4} {'cite':>4} {'lang':>4} {'ok':>4}  case")
     for r in results:
-        print(f"{mark(r['retrieval_hit'])} {mark(r['answer_ok'])}  {r['id']}  {'; '.join(r['problems'])}")
+        print(
+            f"{mark(r['retrieval_hit'])} {mark(r['citation_hit'])} {mark(r['language_ok'])} {mark(r['answer_ok'])}"
+            f"  {r['id']} ({r['seconds']}s)  {'; '.join(r['problems'])}"
+        )
 
     by_category: dict[str, list[dict]] = defaultdict(list)
     for r in results:
         by_category[r["category"]].append(r)
 
-    print(f"\n{'category':16} {'retrieval':>10} {'answer':>8}")
+    print(f"\n{'category':16} {'retrieval':>10} {'citation':>9} {'language':>9} {'answer':>8}")
     for category, items in sorted(by_category.items()):
-        retrieval = [r["retrieval_hit"] for r in items if r["retrieval_hit"] is not None]
-        retrieval_text = f"{sum(retrieval)}/{len(retrieval)}" if retrieval else "-"
-        print(f"{category:16} {retrieval_text:>10} {sum(r['answer_ok'] for r in items):>5}/{len(items)}")
+        print(
+            f"{category:16} {ratio([r['retrieval_hit'] for r in items]):>10} {ratio([r['citation_hit'] for r in items]):>9}"
+            f" {ratio([r['language_ok'] for r in items]):>9} {ratio([r['answer_ok'] for r in items]):>8}"
+        )
+    print(
+        f"{'TOTAL':16} {ratio([r['retrieval_hit'] for r in results]):>10} {ratio([r['citation_hit'] for r in results]):>9}"
+        f" {ratio([r['language_ok'] for r in results]):>9} {ratio([r['answer_ok'] for r in results]):>8}"
+    )
 
-    total_retrieval = [r["retrieval_hit"] for r in results if r["retrieval_hit"] is not None]
-    print(f"{'TOTAL':16} {sum(total_retrieval):>7}/{len(total_retrieval)} {sum(r['answer_ok'] for r in results):>5}/{len(results)}")
+    latencies = [r["seconds"] for r in results]
+    print(f"\nModel: {settings.llm_model}  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s")
 
 
 async def main(runs: int) -> None:
