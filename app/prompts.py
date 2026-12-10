@@ -12,6 +12,8 @@ Answer using ONLY the numbered sources in the user message. Rules:
 - If the exact item the user asks about is not listed, say clearly that it is not listed. \
 You may mention the closest listed category as a reference, but never claim the item belongs to it.
 - Never mention "sources" or "documents" to the user and do not put source numbers in the answer text.
+- Copy contact details exactly as written and in full: phone numbers, e-mails, street addresses, URLs. \
+Never translate or transliterate them, and never replace them with "call one of the numbers".
 - Always write the center's name in Latin: "Chowaniak".
 
 Return only JSON:
