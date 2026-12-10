@@ -1,12 +1,22 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Любой OpenAI-совместимый провайдер: Ollama (по умолчанию), Groq, OpenRouter...
+    # Провайдер меняется только через .env, код не трогаем.
     llm_base_url: str = "http://localhost:11434/v1"
-    llm_api_key: str = "ollama"
+    llm_api_key: SecretStr = SecretStr("ollama")  # SecretStr не печатается в логах и repr
     llm_model: str  # без дефолта — обязательная
+    # qwen3 в Ollama: "none" выключает thinking. gpt-oss на Groq принимает только low/medium/high.
+    llm_reasoning_effort: str | None = "none"
+    # Скрытые рассуждения reasoning-моделей тратят тот же лимит max_tokens, что и ответ.
+    # Без запаса router (max_tokens=20) у gpt-oss вернёт пустой ответ. Для Ollama qwen3 с "none" — 0.
+    llm_reasoning_tokens: int = 0
+    # Ретраи SDK на 429/5xx с учётом retry-after. Для free tier Groq (8k токенов/мин) ставим больше.
+    llm_max_retries: int = 2
     embedding_model: str = "embeddinggemma"
     site_base_url: str = "https://chowaniak-school.pl"
     # Сколько chunks отдаём модели. Меньше — быстрее (короче prompt), но выше риск промаха retrieval.

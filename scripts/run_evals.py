@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import settings
+from app.errors import AIServiceError
 from app.language import detect_language
 from app.rag import answer
 
@@ -52,7 +53,10 @@ def answer_problems(case: dict, text: str) -> list[str]:
 
 async def run_case(case: dict) -> dict:
     started = time.perf_counter()
-    result = await answer(case["question"])
+    try:
+        result = await answer(case["question"])
+    except AIServiceError as error:  # один упавший запрос (например, 429) не должен ронять весь прогон
+        result = {"answer": f"ERROR: {error}", "sources": [], "chunks": [], "answered_from_sources": None}
     seconds = time.perf_counter() - started
 
     problems = answer_problems(case, result["answer"])
