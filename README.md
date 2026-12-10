@@ -1,58 +1,118 @@
 # Chowaniak AI Assistant
 
-RAG chatbot demo built on public pages of chowaniak-school.pl. FastAPI + Ollama + ChromaDB, plus an embeddable chat widget.
+A RAG chatbot for the website of a language school in Kraków ([chowaniak-school.pl](https://chowaniak-school.pl/uk)). It answers questions about Polish courses, state and TELC exams, university admissions and sworn translations in Ukrainian, Russian and Polish. You add it to any site with one script tag.
+
+> Portfolio demo built on the school's public pages. It is not a commissioned project.
+
+![Widget demo](docs/widget-demo.gif)
+<!-- TODO: record a 10-15 s gif: open the widget, click an FAQ chip, show the answer with sources -->
+
+**Stack:** Python 3.12 · FastAPI · Ollama (`qwen3:8b`, `embeddinggemma`) · ChromaDB · vanilla JS widget · uv · pytest · GitHub Actions
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Q[Question + page language] --> L[detect_language<br/>code]
+    L --> R{LLM router<br/>JSON intent}
+    R -- greeting / off_topic / unclear --> F[Canned answer<br/>in uk/ru/pl]
+    R -- question --> S[Chroma top-8<br/>embeddinggemma]
+    S --> G[LLM answer<br/>JSON: answer, sources, answered_from_sources]
+    G --> C[Code: map source numbers to URLs,<br/>no sources = not grounded = add manager contact]
+    C --> W[Widget]
+```
+
+The main design rule is that **anything deterministic lives in code, not in the prompt.**
+
+| Concern | Where | Why |
+|---|---|---|
+| Answer language | `app/language.py` (letters + frequent words; page language as fallback) | the 8B model answered Polish questions in Russian |
+| Citations | LLM returns `sources: [n]` as a JSON field; the code maps numbers to URLs | inline `[n]` markers disappeared after the switch to JSON output |
+| "Ask a manager" | the code appends the contact when the answer cites no source | the model confidently said "no Japanese course" with `answered_from_sources=true` |
+| Greetings / gibberish | router + canned answers | vector search always returns top-k, so "string" got a summary of the terms of service |
+| Third-party errors | wrapped in `app/errors.py`, mapped to 503/502 without details | internal hostnames must not leak to the browser |
+
+## Evaluation
+
+There are 22 cases in `evals/dataset.json`: facts, dates, multilingual, "not on the site" and off-topic. Each case checks four things: retrieval hit, a citation of the expected page, the answer language, and must / must-not substrings.
+
+```bash
+uv run python -m scripts.run_evals 1     # temperature 0: repeated runs are identical
+```
+
+| Step | Answers | Notes |
+|---|---|---|
+| Old checks (substrings only, 20 cases) | 19/20 | looked fine, but hid missing citations and wrong language |
+| Stricter checks: citation + language, 22 cases | 15/22 | found 4 failure classes, one of them an over-strict case in the eval itself |
+| Prompt: copy contact details verbatim | 18/22 | phones are no longer summarised as "call one of our numbers" |
+| Prompt: keep Polish proper names in Latin | _pending_ | targets "ul. Велополье" instead of "ul. Wielopole" |
+
+Known open issues:
+- Retrieval: general course prices for adults (`polski-dla-doroslych-3`) rank 7–9, below the exam-prep prices. Next step: a reranker or hybrid BM25 + vector search.
+- The model sometimes cites a closely related page, for example university documents when the question is about exam documents.
+
+### Latency (MacBook, Apple Silicon, local qwen3:8b)
+
+| top_k | Prompt tokens | LLM time | Answers |
+|---|---|---|---|
+| 8 | 4.3k | 28 s | 18/22 |
+| 5 | 2.8k | 18.5 s | 18/22, but breaks adult course prices |
+
+Thinking is off (about 100 completion tokens per answer). Almost all the time goes to prompt processing, so streaming would barely help on this hardware. The plan is a hosted model for production. The default stays at top_k 8, because a wrong price is worse than a slow answer.
 
 ## Run locally
 
 ```bash
-ollama create qwen3-8b-16k -f Modelfile   # once: qwen3:8b with a 16k context
+ollama create qwen3-8b-16k -f Modelfile   # qwen3:8b with a 16k context (Ollama silently truncates to 4k otherwise)
 cp .env.example .env
 uv run fastapi dev app/main.py
 ```
 
 - API docs: http://127.0.0.1:8000/docs
-- Widget demo page: http://127.0.0.1:8000/demo (`?lang=uk|ru|pl`)
+- Widget demo: http://127.0.0.1:8000/demo (`?lang=uk|ru|pl`)
+- Tests: `uv run pytest` (no Ollama needed; also runs in CI)
 
-## Embed the widget on any site
+Tip: `launchctl setenv OLLAMA_KEEP_ALIVE 1h && brew services restart ollama` keeps the model loaded between questions. The server also warms both models up on start.
+
+## Embed the widget
 
 ```html
-<script src="https://<api-host>/widget.js" defer></script>
+<script src="https://<api-host>/widget.js" data-lang="uk" defer></script>
 ```
 
-Optional attributes: `data-lang="uk|ru|pl"` (default: URL prefix `/uk`, `/ru`, then `<html lang>`), `data-position="left"`, `data-open="true"`, `data-api="https://<api-host>"`.
-The widget has no dependencies, renders inside Shadow DOM (site CSS does not leak in) and treats model output as text (no `innerHTML`).
+| Attribute | Values | Default |
+|---|---|---|
+| `data-lang` | `uk` / `ru` / `pl` | URL prefix `/uk`, `/ru`, then `<html lang>`, then `uk` |
+| `data-position` | `left` / `right` | `right` |
+| `data-open` | `true` | closed |
+| `data-api` | API origin | origin of the script |
 
-### Testing on a real https site while the model runs on your laptop
+The widget has no dependencies. It renders in Shadow DOM so site CSS cannot break it, and treats model output as text, never `innerHTML`. It shows a static greeting, FAQ chips, call and register buttons and sources as links, and keeps history in `sessionStorage`.
+
+To test it on a real https site while the model runs on your laptop:
 
 ```bash
 brew install cloudflared
 cloudflared tunnel --url http://localhost:8000   # prints https://<random>.trycloudflare.com
 ```
 
-Open `https://<random>.trycloudflare.com/demo`, drag the **Chowaniak chat** bookmarklet to the bookmarks bar, then open any site and click it.
-Sites with a strict Content-Security-Policy block third-party scripts; there the bookmarklet does nothing.
+Open `https://<random>.trycloudflare.com/demo`, drag the **Chowaniak chat** bookmarklet to the bookmarks bar, then click it on any site. Sites with a strict Content-Security-Policy block it.
 
-CORS is open (`*`) for the demo. In production set `CORS_ORIGINS='["https://chowaniak-school.pl"]'` in `.env`.
+CORS is open (`*`) for the demo. In production, set `CORS_ORIGINS='["https://chowaniak-school.pl"]'`.
 
-## Quality
+## Data pipeline
 
 ```bash
-uv run pytest                              # unit tests, no Ollama needed
-uv run python -m scripts.run_evals 3       # 22 eval cases × 3 runs against the real model
+uv run python -m scripts.fetch_pages && uv run python -m scripts.extract_text \
+  && uv run python -m scripts.chunk_pages && uv run python -m scripts.index_chunks
 ```
 
-Evals check retrieval, that the answer cites the expected page, the answer language and must/must-not substrings.
-
-## How an answer is built
-
-1. `detect_language` (code, not the LLM) picks uk / ru / pl from the question; the widget's page language is the fallback.
-2. The LLM router sends greetings, gibberish and off-topic messages to canned answers in that language.
-3. Top-8 chunks from Chroma → LLM returns JSON `{answer, sources: [numbers], answered_from_sources}`.
-4. An answer with no cited source is not trusted: the code appends the manager's contact.
+The pipeline takes about 26 pages from the sitemap, skipping news and individual university pages, keeps `<main>` only, splits it into 1000-character chunks with 200 overlap (235 chunks) and rebuilds the Chroma index from scratch.
 
 ## Roadmap
 
-- [ ] `/lead` endpoint: name + phone + RODO consent → Telegram/email to manager
-- [ ] Conversation history (multi-turn)
-- [ ] Streaming answers in the widget
-- [ ] Cloud LLM + pgvector for deployment
+- [ ] Reranker / hybrid search for course prices
+- [ ] Hosted LLM (Claude Haiku) behind the same `complete()`, with a quality / latency / cost table
+- [ ] Log unanswered questions as a report for the school: "what people ask that the site doesn't say"
+- [ ] `/lead`: name + phone + RODO consent → manager (Telegram / e-mail)
+- [ ] Multi-turn history, streaming
