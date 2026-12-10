@@ -4,82 +4,119 @@ from datetime import date
 
 from pydantic import BaseModel, ValidationError
 
+from app.language import DEFAULT_LANGUAGE, LANGUAGE_NAMES, Language, detect_language
 from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.router import classify
 from app.search import search
 
 TOP_K = 8
-CITATION_PATTERN = re.compile(r"\[(\d+)\]")
+CITATION_MARKER = re.compile(r"\s*\[\d+\](?:\s*,\s*\[\d+\])*")
 
-REGISTRATION_URL = "https://chowaniak-school.pl/uk/page/rejestracja-online"
-
-FALLBACK_ANSWERS = {
-    "greeting": (
-        "Вітаю! Я асистент Centrum Edukacyjne Chowaniak. Чим можу допомогти? "
-        "Можу розповісти про курси польської, державні іспити та telc, вступ до ВНЗ і присяжні переклади."
-    ),
-    "off_topic": (
-        "З цим, на жаль, не допоможу: я відповідаю на питання про Centrum Edukacyjne Chowaniak. "
-        f"Для консультації телефонуйте +48 727 777 775 або залиште заявку: {REGISTRATION_URL}"
-    ),
-    "unclear": (
-        "Не зовсім зрозумів ваше повідомлення. Уточніть, будь ласка, що вас цікавить, "
-        "або телефонуйте +48 727 777 775."
-    ),
+PHONE = "+48 727 777 775"
+REGISTRATION_URLS: dict[Language, str] = {
+    "uk": "https://chowaniak-school.pl/uk/page/rejestracja-online",
+    "ru": "https://chowaniak-school.pl/ru/page/rejestracja-online",
+    "pl": "https://chowaniak-school.pl/page/rejestracja-online",
 }
 
-CONTACT_LINES = {
-    "uk": f"Точну інформацію підкаже менеджер: +48 727 777 775 або заявка {REGISTRATION_URL}",
-    "ru": f"Точную информацию подскажет менеджер: +48 727 777 775 или заявка {REGISTRATION_URL}",
-    "pl": f"Szczegóły przekaże menedżer: +48 727 777 775 lub zgłoszenie {REGISTRATION_URL}",
+FALLBACK_ANSWERS: dict[str, dict[Language, str]] = {
+    "greeting": {
+        "uk": "Вітаю! Я асистент Centrum Edukacyjne Chowaniak. Чим можу допомогти? "
+        "Можу розповісти про курси польської, державні іспити та telc, вступ до ВНЗ і присяжні переклади.",
+        "ru": "Здравствуйте! Я ассистент Centrum Edukacyjne Chowaniak. Чем могу помочь? "
+        "Могу рассказать о курсах польского, государственных экзаменах и telc, поступлении в вузы и присяжных переводах.",
+        "pl": "Dzień dobry! Jestem asystentem Centrum Edukacyjnego Chowaniak. W czym mogę pomóc? "
+        "Mogę opowiedzieć o kursach polskiego, egzaminach państwowych i telc, rekrutacji na studia i tłumaczeniach przysięgłych.",
+    },
+    "off_topic": {
+        "uk": "З цим, на жаль, не допоможу: я відповідаю на питання про Centrum Edukacyjne Chowaniak. "
+        f"Для консультації телефонуйте {PHONE} або залиште заявку: {REGISTRATION_URLS['uk']}",
+        "ru": "С этим, к сожалению, не помогу: я отвечаю на вопросы о Centrum Edukacyjne Chowaniak. "
+        f"Для консультации звоните {PHONE} или оставьте заявку: {REGISTRATION_URLS['ru']}",
+        "pl": "Niestety, w tym nie pomogę: odpowiadam na pytania o Centrum Edukacyjne Chowaniak. "
+        f"Zadzwoń {PHONE} lub zostaw zgłoszenie: {REGISTRATION_URLS['pl']}",
+    },
+    "unclear": {
+        "uk": f"Не зовсім зрозумів ваше повідомлення. Уточніть, будь ласка, що вас цікавить, або телефонуйте {PHONE}.",
+        "ru": f"Не совсем понял ваше сообщение. Уточните, пожалуйста, что вас интересует, или звоните {PHONE}.",
+        "pl": f"Nie do końca rozumiem wiadomość. Doprecyzuj, proszę, czego szukasz, lub zadzwoń {PHONE}.",
+    },
+}
+
+CONTACT_LINES: dict[Language, str] = {
+    "uk": f"Точну інформацію підкаже менеджер: {PHONE} або заявка {REGISTRATION_URLS['uk']}",
+    "ru": f"Точную информацию подскажет менеджер: {PHONE} или заявка {REGISTRATION_URLS['ru']}",
+    "pl": f"Szczegóły przekaże menedżer: {PHONE} lub zgłoszenie {REGISTRATION_URLS['pl']}",
 }
 
 
 class RagAnswer(BaseModel):
     answer: str
+    sources: list[int] = []
     answered_from_sources: bool
-    language: str = "uk"
 
 
 def parse_rag_answer(raw: str) -> RagAnswer:
     try:
         return RagAnswer.model_validate_json(raw)
     except ValidationError:
-        return RagAnswer(answer=raw, answered_from_sources=True)  # fail-open: показываем текст как есть
+        # fail-open: показываем текст, но без источников → код добавит контакт менеджера
+        return RagAnswer(answer=raw, sources=[], answered_from_sources=False)
 
 
-def cited_sources(answer_text: str, chunks: list[dict]) -> list[dict]:
-    cited_numbers = {int(number) for number in CITATION_PATTERN.findall(answer_text)}
+def strip_citation_markers(text: str) -> str:
+    return CITATION_MARKER.sub("", text).strip()
+
+
+def cited_sources(numbers: list[int], chunks: list[dict]) -> list[dict]:
+    """Номера источников из JSON → уникальные страницы. Несуществующие номера игнорируем."""
     sources: list[dict] = []
     seen_urls: set[str] = set()
-
-    for number, chunk in enumerate(chunks, start=1):
-        if number in cited_numbers and chunk["url"] not in seen_urls:
+    for number in sorted(set(numbers)):
+        if not 1 <= number <= len(chunks):
+            continue
+        chunk = chunks[number - 1]
+        if chunk["url"] not in seen_urls:
             seen_urls.add(chunk["url"])
             sources.append({"title": chunk["title"], "url": chunk["url"]})
     return sources
 
 
-async def answer(question: str) -> dict:
+async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> dict:
+    language = detect_language(question, fallback=page_language)
+
     intent = await classify(question)
     if intent != "question":
-        return {"answer": FALLBACK_ANSWERS[intent], "sources": [], "chunks": [], "intent": intent}
+        return {
+            "answer": FALLBACK_ANSWERS[intent][language],
+            "sources": [],
+            "chunks": [],
+            "intent": intent,
+            "language": language,
+            "answered_from_sources": False,
+        }
 
     chunks = await asyncio.to_thread(search, question, TOP_K)
 
     system = SYSTEM_PROMPT.format(today=date.today().isoformat())
-    raw = await complete(system, build_user_message(question, chunks), json_mode=True)
+    raw = await complete(system, build_user_message(question, chunks, LANGUAGE_NAMES[language]), json_mode=True)
     parsed = parse_rag_answer(raw)
 
-    text = parsed.answer
-    if not parsed.answered_from_sources:
-        text += "\n\n" + CONTACT_LINES.get(parsed.language, CONTACT_LINES["uk"])
+    sources = cited_sources(parsed.sources, chunks)
+    # Ответ без единого источника не считаем обоснованным, даже если модель поставила флаг true
+    # (типичный случай: «Ні, японської немає» без ссылки) — тогда даём контакт менеджера.
+    grounded = parsed.answered_from_sources and bool(sources)
+
+    text = strip_citation_markers(parsed.answer)
+    if not grounded:
+        text += "\n\n" + CONTACT_LINES[language]
 
     return {
         "answer": text,
-        "sources": cited_sources(parsed.answer, chunks),
+        "sources": sources,
         "chunks": chunks,
         "intent": intent,
-        "answered_from_sources": parsed.answered_from_sources,
+        "language": language,
+        "answered_from_sources": grounded,
     }

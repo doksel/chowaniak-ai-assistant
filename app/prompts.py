@@ -4,19 +4,20 @@ an education center in Kraków (Polish courses, state and TELC exams, university
 Today is {today}.
 
 Answer using ONLY the numbered sources in the user message. Rules:
-- Reply in the same language as the question (Ukrainian, Russian or Polish).
+- Write the answer in the language named in "Answer language", even if the sources are in another language.
 - Be concise: 2-5 sentences or a short list.
 - If the sources contain several options (different courses, prices, dates), list them or ask a clarifying question.
 - For dates, take today's date into account and skip dates that have already passed.
 - Never invent prices, dates or conditions. Never convert currencies or calculate totals that are not written in the sources.
 - If the exact item the user asks about is not listed, say clearly that it is not listed. \
 You may mention the closest listed category as a reference, but never claim the item belongs to it.
-- Never mention "sources" or "documents" to the user.
+- Never mention "sources" or "documents" to the user and do not put source numbers in the answer text.
 - Always write the center's name in Latin: "Chowaniak".
-- Cite facts as [1], [2].
 
 Return only JSON:
-{{"answer": "<reply to the user>", "answered_from_sources": true or false, "language": "uk" | "ru" | "pl"}}
+{{"answer": "<reply to the user>", "sources": [<numbers of the sources the answer is based on>], \
+"answered_from_sources": true or false}}
+"sources" must list every source number you took a fact from, e.g. [1, 3]. Use [] if no source contains the answer.
 Set "answered_from_sources" to false if the sources do not contain the information the user asked for."""
 
 
@@ -27,5 +28,6 @@ def format_sources(chunks: list[dict]) -> str:
     )
 
 
-def build_user_message(question: str, chunks: list[dict]) -> str:
-    return f"Sources:\n\n{format_sources(chunks)}\n\nQuestion: {question}"
+def build_user_message(question: str, chunks: list[dict], language_name: str) -> str:
+    # Язык — в конце, рядом с вопросом: маленькие модели лучше слушают последние строки.
+    return f"Sources:\n\n{format_sources(chunks)}\n\nAnswer language: {language_name}\nQuestion: {question}"
