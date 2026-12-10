@@ -48,6 +48,7 @@ uv run python -m scripts.run_evals 1     # temperature 0: repeated runs are iden
 | Prompt: keep Polish proper names in Latin | 18/22 | no effect ("ul. Велополье" stays), reverted |
 | `missing` field instead of `answered_from_sources` flag | _not measured on qwen3_ | switched to Groq before this run |
 | **Groq `gpt-oss-120b`**, same prompt and retrieval | **19/22** | fixed the transliteration, exam documents and partial-answer cases; new failures: router sent "zerówka" to off-topic, phone written with narrow no-break spaces |
+| Router "when in doubt → question" + unicode space normalization (Groq) | **21/22** | 0 false manager contacts; only adult-course-pl cites the exam page instead of the course page |
 
 Known open issues:
 - In Russian answers the model transliterates the street name (ul. Wielopole → ул. Велополье). A prompt rule did not help.
@@ -60,7 +61,7 @@ Known open issues:
 |---|---|---|---|---|
 | qwen3:8b (Ollama, MacBook) | 8 | 4.3k | 28 s | 18/22 |
 | qwen3:8b (Ollama, MacBook) | 5 | 2.8k | 18.5 s | 18/22, but breaks adult course prices |
-| gpt-oss-120b (Groq free tier) | 8 | 3.4k | ~0.6–0.8 s model time | 19/22 |
+| gpt-oss-120b (Groq free tier) | 8 | 3.4k | 1.2 s (without rate-limit wait) | 21/22 |
 
 On the Groq free tier (8k tokens/min) the eval run is throttled after the first two questions. `run_evals` reports `rate_limit_wait_s` separately, so the table shows model time and not time spent queueing.
 
