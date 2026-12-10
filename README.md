@@ -45,9 +45,10 @@ uv run python -m scripts.run_evals 1     # temperature 0: repeated runs are iden
 | Old checks (substrings only, 20 cases) | 19/20 | looked fine, but hid missing citations and wrong language |
 | Stricter checks: citation + language, 22 cases | 15/22 | found 4 failure classes, one of them an over-strict case in the eval itself |
 | Prompt: copy contact details verbatim | 18/22 | phones are no longer summarised as "call one of our numbers" |
-| Prompt: keep Polish proper names in Latin | _pending_ | targets "ul. Велополье" instead of "ul. Wielopole" |
+| Prompt: keep Polish proper names in Latin | 18/22 | no effect ("ul. Велополье" stays), reverted |
 
 Known open issues:
+- In Russian answers the model transliterates the street name (ul. Wielopole → ул. Велополье). A prompt rule did not help.
 - Retrieval: general course prices for adults (`polski-dla-doroslych-3`) rank 7–9, below the exam-prep prices. Next step: a reranker or hybrid BM25 + vector search.
 - The model sometimes cites a closely related page, for example university documents when the question is about exam documents.
 
