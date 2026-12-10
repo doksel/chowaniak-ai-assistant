@@ -7,7 +7,7 @@ A RAG chatbot for the website of a language school in Kraków ([chowaniak-school
 ![Widget demo](docs/widget-demo.gif)
 <!-- TODO: record a 10-15 s gif: open the widget, click an FAQ chip, show the answer with sources -->
 
-**Stack:** Python 3.12 · FastAPI · Ollama (`qwen3:8b`, `embeddinggemma`) · ChromaDB · vanilla JS widget · uv · pytest · GitHub Actions
+**Stack:** Python 3.12 · FastAPI · Groq (`gpt-oss-120b`) or Ollama (`qwen3:8b`) · Ollama `embeddinggemma` · ChromaDB · vanilla JS widget · uv · pytest · GitHub Actions
 
 ## Architecture
 
@@ -63,17 +63,21 @@ Thinking is off (about 100 completion tokens per answer). Almost all the time go
 
 ## Run locally
 
+The demo uses **Groq** (`openai/gpt-oss-120b`, free tier) for the LLM and a local **Ollama** for embeddings. The provider is just `.env`: any OpenAI-compatible API works without code changes.
+
 ```bash
-ollama create qwen3-8b-16k -f Modelfile   # qwen3:8b with a 16k context (Ollama silently truncates to 4k otherwise)
-cp .env.example .env
+ollama pull embeddinggemma
+cp .env.example .env          # put your Groq key into LLM_API_KEY (never commit .env)
 uv run fastapi dev app/main.py
 ```
 
 - API docs: http://127.0.0.1:8000/docs
 - Widget demo: http://127.0.0.1:8000/demo (`?lang=uk|ru|pl`)
-- Tests: `uv run pytest` (no Ollama needed; also runs in CI)
+- Tests: `uv run pytest` (no Ollama or API key needed; also runs in CI)
 
-Tip: `launchctl setenv OLLAMA_KEEP_ALIVE 1h && brew services restart ollama` keeps the model loaded between questions. The server also warms both models up on start.
+Groq free tier (check your account's limits page): about 8k tokens/min and 200k tokens/day. One answer uses about 5k tokens, so expect 1–2 answers per minute. The SDK retries on 429 using `retry-after`.
+
+Fully local alternative: `ollama create qwen3-8b-16k -f Modelfile` (qwen3:8b with a 16k context; otherwise Ollama silently truncates to 4k), then switch `.env` to the Ollama block. `launchctl setenv OLLAMA_KEEP_ALIVE 1h && brew services restart ollama` keeps the model loaded between questions.
 
 ## Embed the widget
 
