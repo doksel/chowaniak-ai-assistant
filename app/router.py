@@ -13,7 +13,9 @@ Return JSON: {"intent": "<intent>"} where intent is one of:
 - "question": asks anything about the center, its courses, exams, prices, documents, admissions, translations or contacts
 - "greeting": hello, thanks or small talk without a question
 - "off_topic": a clear question not related to the center
-- "unclear": gibberish, a single random word, test input"""
+- "unclear": gibberish, a single random word, test input
+If the message could be about studying, exams or living in Poland, choose "question": \
+the assistant will search the website and hand over to a manager if nothing is found."""
 
 
 class RouterDecision(BaseModel):
