@@ -21,7 +21,7 @@ class RouterDecision(BaseModel):
 
 
 async def classify(message: str) -> Intent:
-    raw = await complete(ROUTER_PROMPT, message, max_tokens=20, json_mode=True)
+    raw = (await complete(ROUTER_PROMPT, message, max_tokens=20, json_mode=True)).text
     try:
         return RouterDecision.model_validate_json(raw).intent
     except ValidationError:
