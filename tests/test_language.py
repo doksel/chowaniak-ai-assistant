@@ -13,6 +13,12 @@ from app.language import detect_language
         ("Ile kosztuje kurs polskiego dla dorosłych?", "pl"),
         ("Jak mogę się z wami skontaktować?", "pl"),
         ("Що таке zerówka і для кого вона?", "uk"),
+        # живые вопросы из виджета 2026-12-10: без ы/э/ё, раньше уходили в fallback (uk)
+        ("хочу поступить в медицинский в Польше, с чего начать", "ru"),
+        ("мне 16 лет, могу я сдать экзамен на B1 без родителей?", "ru"),
+        ("сколько стоит перевод диплома присяжным переводчиком", "ru"),
+        ("можна оплатити частинами?", "uk"),
+        ("коли наступний іспит б2 і чи є ще місця", "uk"),
     ],
 )
 def test_detects_language_of_question(text, expected):
