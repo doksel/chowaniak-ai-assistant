@@ -124,3 +124,19 @@ def test_anthropic_overloaded_is_retried(monkeypatch, no_sleep):
 
 def test_plain_text_is_not_touched_by_fence_stripping():
     assert llm.strip_code_fence("Ціна 150 zł") == "Ціна 150 zł"
+
+
+def gemini_rate_limit_error(retry_delay: str | None) -> RateLimitError:
+    details = [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay}] if retry_delay else []
+    body = [{"error": {"code": 429, "message": "You exceeded your current quota", "details": details}}]
+    response = httpx.Response(429, json=body, request=httpx.Request("POST", "http://llm"))
+    return RateLimitError("Error code: 429", response=response, body=body)
+
+
+def test_gemini_retry_delay_from_body():
+    assert llm.retry_after_seconds(gemini_rate_limit_error("32s")) == pytest.approx(32.5)
+    assert llm.provider_message(gemini_rate_limit_error("32s")) == "You exceeded your current quota"
+
+
+def test_exponential_backoff_without_any_hint():
+    assert [llm.retry_after_seconds(gemini_rate_limit_error(None), attempt) for attempt in range(3)] == [5.0, 10.0, 20.0]

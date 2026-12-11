@@ -47,28 +47,28 @@ async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: 
             break
         except RATE_LIMIT_ERRORS as error:
             if attempt == settings.llm_max_retries:  # лимит исчерпан даже после ретраев
-                raise AIServiceUnavailableError(f"LLM rate limit exceeded: {error.message}") from error
-            delay = retry_after_seconds(error)
+                raise AIServiceUnavailableError(f"LLM rate limit exceeded: {provider_message(error)}") from error
+            delay = retry_after_seconds(error, attempt)
             if delay > settings.llm_max_retry_wait_s:  # минутный лимит ждём, дневной — нет
                 # текст провайдера говорит, какой лимит кончился (TPM или дневной TPD) — нужен для диагностики
-                raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s ({error.message})") from error
+                raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s ({provider_message(error)})") from error
             # warning виден в терминале и без настройки logging — ожидание больше не «молчаливое»
-            logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d): %s", delay, attempt + 1, error.message)
+            logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d): %s", delay, attempt + 1, provider_message(error))
             waited += delay
             await asyncio.sleep(delay)
         except SERVER_ERRORS as error:
             # 5xx (Gemini 503 / Claude 529 = «overloaded») — временная перегрузка: короткий backoff 1, 2, 4… с
             if attempt == settings.llm_max_retries:
-                raise AIServiceUnavailableError(f"LLM overloaded: status {error.status_code} ({error.message})") from error
+                raise AIServiceUnavailableError(f"LLM overloaded: status {error.status_code} ({provider_message(error)})") from error
             delay = 2.0**attempt
-            logger.warning("LLM returned %d, retrying in %.0fs (attempt %d): %s", error.status_code, delay, attempt + 1, error.message)
+            logger.warning("LLM returned %d, retrying in %.0fs (attempt %d): %s", error.status_code, delay, attempt + 1, provider_message(error))
             waited += delay
             await asyncio.sleep(delay)
         except CONNECTION_ERRORS as error:
             raise AIServiceUnavailableError("LLM is unreachable") from error
         except STATUS_ERRORS as error:
             # текст провайдера («model not found», «limit: 0»…) — только в логи/эвалы; API отдаёт клиенту общий 502
-            raise AIServiceError(f"LLM returned status {error.status_code}: {error.message}") from error
+            raise AIServiceError(f"LLM returned status {error.status_code}: {provider_message(error)}") from error
 
     text = strip_code_fence(completion.text) if json_mode else completion.text
     return Completion(text, completion.prompt_tokens, completion.completion_tokens, rate_limit_wait_s=waited)
@@ -123,8 +123,53 @@ def strip_code_fence(text: str) -> str:
     return match.group(1) if match else text
 
 
-def retry_after_seconds(error: openai.APIStatusError | anthropic.APIStatusError) -> float:
+def retry_after_seconds(error: openai.APIStatusError | anthropic.APIStatusError, attempt: int = 0) -> float:
+    """Сколько ждать после 429: заголовок retry-after (Groq, Claude) → retryDelay в теле (Gemini) → backoff 5, 10, 20… с."""
+    header = error.response.headers.get("retry-after")
+    if header is not None:
+        try:
+            return float(header) + 0.5
+        except ValueError:
+            pass
+    delay = find_retry_delay(response_json(error))
+    if delay is not None:
+        return delay + 0.5
+    return DEFAULT_RETRY_AFTER_S * 2**attempt
+
+
+def provider_message(error: openai.APIStatusError | anthropic.APIStatusError) -> str:
+    """Текст ошибки от провайдера. Gemini присылает тело списком [{"error": {...}}] — SDK его не разбирает."""
+    body = response_json(error)
+    if isinstance(body, list) and body:
+        body = body[0]
+    if isinstance(body, dict) and isinstance(body.get("error"), dict) and body["error"].get("message"):
+        return str(body["error"]["message"])[:300]
+    return error.message
+
+
+def response_json(error: openai.APIStatusError | anthropic.APIStatusError) -> object:
     try:
-        return float(error.response.headers.get("retry-after", DEFAULT_RETRY_AFTER_S)) + 0.5
-    except ValueError:
-        return DEFAULT_RETRY_AFTER_S
+        return error.response.json()
+    except ValueError:  # тело не JSON — просто нет подсказки
+        return None
+
+
+def find_retry_delay(body: object) -> float | None:
+    """Ищет "retryDelay": "32s" (google.rpc.RetryInfo) где угодно в теле ответа."""
+    if isinstance(body, dict):
+        value = body.get("retryDelay")
+        if isinstance(value, str) and value.endswith("s"):
+            try:
+                return float(value[:-1])
+            except ValueError:
+                return None
+        children = body.values()
+    elif isinstance(body, list):
+        children = body
+    else:
+        return None
+    for child in children:
+        found = find_retry_delay(child)
+        if found is not None:
+            return found
+    return None
