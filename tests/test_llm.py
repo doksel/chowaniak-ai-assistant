@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from openai import RateLimitError
+from openai import InternalServerError, RateLimitError
 
 from app import llm
 from app.errors import AIServiceUnavailableError
@@ -62,3 +62,23 @@ def test_does_not_wait_for_daily_limit(monkeypatch, no_sleep):
     with pytest.raises(AIServiceUnavailableError, match="3600"):
         asyncio.run(llm.complete("s", "u"))
     assert no_sleep == []
+
+
+def overloaded_error() -> InternalServerError:
+    response = httpx.Response(503, request=httpx.Request("POST", "http://llm"))
+    return InternalServerError("model overloaded", response=response, body=None)
+
+
+def test_retries_overloaded_model_with_backoff(monkeypatch, no_sleep):
+    monkeypatch.setattr(llm.settings, "llm_max_retries", 3)
+    outcomes = [overloaded_error(), overloaded_error(), ok_response("hi")]
+    monkeypatch.setattr(llm.client.chat.completions, "create", fake_create(outcomes))
+    assert asyncio.run(llm.complete("s", "u")).text == "hi"
+    assert no_sleep == [1.0, 2.0]
+
+
+def test_overloaded_model_gives_up_as_unavailable(monkeypatch, no_sleep):
+    monkeypatch.setattr(llm.settings, "llm_max_retries", 1)
+    monkeypatch.setattr(llm.client.chat.completions, "create", fake_create([overloaded_error(), overloaded_error()]))
+    with pytest.raises(AIServiceUnavailableError):
+        asyncio.run(llm.complete("s", "u"))

@@ -2,7 +2,13 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
-from openai import APIConnectionError, APIStatusError, AsyncOpenAI, RateLimitError
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    AsyncOpenAI,
+    InternalServerError,
+    RateLimitError,
+)
 
 from app.config import settings
 from app.errors import AIServiceError, AIServiceUnavailableError
@@ -53,6 +59,14 @@ async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: 
                 raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s ({error.message})") from error
             # warning виден в терминале и без настройки logging — ожидание больше не «молчаливое»
             logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d): %s", delay, attempt + 1, error.message)
+            waited += delay
+            await asyncio.sleep(delay)
+        except InternalServerError as error:
+            # 5xx (у Gemini 503 = «model overloaded») — временная перегрузка: короткий backoff 1, 2, 4… с
+            if attempt == settings.llm_max_retries:
+                raise AIServiceUnavailableError(f"LLM overloaded: status {error.status_code} ({error.message})") from error
+            delay = 2.0**attempt
+            logger.warning("LLM returned %d, retrying in %.0fs (attempt %d): %s", error.status_code, delay, attempt + 1, error.message)
             waited += delay
             await asyncio.sleep(delay)
         except APIConnectionError as error:
