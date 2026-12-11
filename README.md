@@ -69,11 +69,11 @@ On qwen3:8b, thinking is off (about 100 completion tokens per answer) and almost
 
 ## Run locally
 
-The demo uses **Groq** (`openai/gpt-oss-120b`, free tier) for the LLM and a local **Ollama** for embeddings. The provider is one line in `.env`: `LLM_PROVIDER=groq|gemini|ollama` picks a preset from `app/config.py`, and any `LLM_*` variable overrides it. All three are OpenAI-compatible, so the client code is the same.
+The demo uses **Groq** (`openai/gpt-oss-120b`, free tier) for the LLM and a local **Ollama** for embeddings. The provider is one line in `.env`: `LLM_PROVIDER=groq|gemini|ollama|anthropic` picks a preset from `app/config.py`, and any `LLM_*` variable overrides it. Groq, Gemini and Ollama share one OpenAI-compatible client; Claude goes through the native `anthropic` SDK behind the same `complete()` function.
 
 ```bash
 ollama pull embeddinggemma
-cp .env.example .env          # put your key into GROQ_API_KEY or GEMINI_API_KEY (never commit .env)
+cp .env.example .env          # put your key into GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY (never commit .env)
 uv run fastapi dev app/main.py
 ```
 

@@ -3,10 +3,10 @@ from typing import Any, Literal, Self
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProvider = Literal["ollama", "groq", "gemini"]
+LLMProvider = Literal["ollama", "groq", "gemini", "anthropic"]
 
 # Пресеты провайдеров: LLM_PROVIDER выбирает один, явные LLM_* в .env переопределяют его поля.
-# Все три — OpenAI-совместимые, поэтому код клиента один; различаются только эти настройки.
+# ollama/groq/gemini — OpenAI-совместимые (один клиент), anthropic — родной SDK (см. app/llm.py).
 PROVIDER_PRESETS: dict[LLMProvider, dict[str, Any]] = {
     "ollama": {
         "llm_base_url": "http://localhost:11434/v1",
@@ -29,17 +29,25 @@ PROVIDER_PRESETS: dict[LLMProvider, dict[str, Any]] = {
         "llm_reasoning_tokens": 1024,
         "llm_max_retries": 6,  # free tier + 503 «model overloaded»
     },
+    "anthropic": {
+        "llm_base_url": "",  # не нужен: anthropic SDK знает свой endpoint
+        "llm_model": "claude-opus-5-5",  # дешевле: LLM_MODEL=claude-haiku-5-5
+        "llm_reasoning_effort": "low",  # thinking у текущих Claude не выключается; effort = его глубина
+        "llm_reasoning_tokens": 2048,
+        "llm_max_retries": 4,
+    },
 }
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Провайдер меняется одной строкой в .env: LLM_PROVIDER=ollama|groq|gemini. Код не трогаем.
+    # Провайдер меняется одной строкой в .env: LLM_PROVIDER=ollama|groq|gemini|anthropic. Код не трогаем.
     llm_provider: LLMProvider = "ollama"
     # Ключи хранятся по провайдеру, чтобы переключаться без копирования. SecretStr не печатается в логах.
     groq_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
 
     # Значения ниже берутся из пресета провайдера, если не заданы в .env явно.
     llm_base_url: str = ""
@@ -71,7 +79,11 @@ class Settings(BaseSettings):
             if field not in explicit:
                 setattr(self, field, value)
         if "llm_api_key" not in explicit and self.llm_provider != "ollama":
-            key = self.groq_api_key if self.llm_provider == "groq" else self.gemini_api_key
+            key = {
+                "groq": self.groq_api_key,
+                "gemini": self.gemini_api_key,
+                "anthropic": self.anthropic_api_key,
+            }[self.llm_provider]
             if key is None:
                 raise ValueError(f"LLM_PROVIDER={self.llm_provider} needs {self.llm_provider.upper()}_API_KEY in .env")
             self.llm_api_key = key

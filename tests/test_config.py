@@ -37,3 +37,9 @@ def test_explicit_values_override_preset():
 def test_missing_provider_key_fails_at_startup():
     with pytest.raises(ValidationError, match="GEMINI_API_KEY"):
         make(llm_provider="gemini")
+
+
+def test_anthropic_preset_uses_anthropic_key():
+    settings = make(llm_provider="anthropic", anthropic_api_key="sk-ant-test")
+    assert settings.llm_model == "claude-opus-5-5"
+    assert settings.llm_api_key.get_secret_value() == "sk-ant-test"
