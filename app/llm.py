@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from dataclasses import dataclass
 
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, RateLimitError
@@ -13,6 +14,8 @@ client = AsyncOpenAI(
 )
 
 DEFAULT_RETRY_AFTER_S = 5.0
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,10 @@ async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: 
             if attempt == settings.llm_max_retries:  # лимит исчерпан даже после ретраев
                 raise AIServiceUnavailableError("LLM rate limit exceeded") from error
             delay = retry_after_seconds(error)
+            if delay > settings.llm_max_retry_wait_s:  # минутный лимит ждём, дневной — нет
+                raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s") from error
+            # warning виден в терминале и без настройки logging — ожидание больше не «молчаливое»
+            logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d)", delay, attempt + 1)
             waited += delay
             await asyncio.sleep(delay)
         except APIConnectionError as error:

@@ -58,6 +58,7 @@ async def run_case(case: dict) -> dict:
         today = date.fromisoformat(case["today"]) if case.get("today") else None
         result = await answer(case["question"], today=today)
     except AIServiceError as error:  # один упавший запрос (например, 429) не должен ронять весь прогон
+        print(f"  ! {case['id']}: {error}", flush=True)
         result = {"answer": f"ERROR: {error}", "sources": [], "chunks": [], "answered_from_sources": None}
     seconds = time.perf_counter() - started
 

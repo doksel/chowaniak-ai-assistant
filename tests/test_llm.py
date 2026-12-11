@@ -55,3 +55,10 @@ def test_gives_up_after_max_retries(monkeypatch, no_sleep):
     monkeypatch.setattr(llm.client.chat.completions, "create", fake_create([rate_limit_error(), rate_limit_error()]))
     with pytest.raises(AIServiceUnavailableError):
         asyncio.run(llm.complete("s", "u"))
+
+
+def test_does_not_wait_for_daily_limit(monkeypatch, no_sleep):
+    monkeypatch.setattr(llm.client.chat.completions, "create", fake_create([rate_limit_error("3600")]))
+    with pytest.raises(AIServiceUnavailableError, match="3600"):
+        asyncio.run(llm.complete("s", "u"))
+    assert no_sleep == []

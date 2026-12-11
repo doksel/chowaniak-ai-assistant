@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     llm_reasoning_tokens: int = 0
     # Ретраи SDK на 429/5xx с учётом retry-after. Для free tier Groq (8k токенов/мин) ставим больше.
     llm_max_retries: int = 2
+    # Если провайдер просит ждать дольше (исчерпан дневной лимит), не висим, а сразу отдаём 503.
+    llm_max_retry_wait_s: float = 60
     embedding_model: str = "embeddinggemma"
     site_base_url: str = "https://chowaniak-school.pl"
     # «Сегодня» считаем по времени школы, а не сервера (в облаке сервер обычно в UTC).
