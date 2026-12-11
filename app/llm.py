@@ -67,7 +67,8 @@ async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: 
         except CONNECTION_ERRORS as error:
             raise AIServiceUnavailableError("LLM is unreachable") from error
         except STATUS_ERRORS as error:
-            raise AIServiceError(f"LLM returned status {error.status_code}") from error
+            # текст провайдера («model not found», «limit: 0»…) — только в логи/эвалы; API отдаёт клиенту общий 502
+            raise AIServiceError(f"LLM returned status {error.status_code}: {error.message}") from error
 
     text = strip_code_fence(completion.text) if json_mode else completion.text
     return Completion(text, completion.prompt_tokens, completion.completion_tokens, rate_limit_wait_s=waited)
