@@ -46,12 +46,13 @@ async def complete(system: str, user: str, *, max_tokens: int = 600, json_mode: 
             break
         except RateLimitError as error:
             if attempt == settings.llm_max_retries:  # лимит исчерпан даже после ретраев
-                raise AIServiceUnavailableError("LLM rate limit exceeded") from error
+                raise AIServiceUnavailableError(f"LLM rate limit exceeded: {error.message}") from error
             delay = retry_after_seconds(error)
             if delay > settings.llm_max_retry_wait_s:  # минутный лимит ждём, дневной — нет
-                raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s") from error
+                # текст провайдера говорит, какой лимит кончился (TPM или дневной TPD) — нужен для диагностики
+                raise AIServiceUnavailableError(f"LLM rate limit: retry after {delay:.0f}s ({error.message})") from error
             # warning виден в терминале и без настройки logging — ожидание больше не «молчаливое»
-            logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d)", delay, attempt + 1)
+            logger.warning("LLM rate limited (429), waiting %.1fs (attempt %d): %s", delay, attempt + 1, error.message)
             waited += delay
             await asyncio.sleep(delay)
         except APIConnectionError as error:
