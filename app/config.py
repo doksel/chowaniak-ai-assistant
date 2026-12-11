@@ -24,7 +24,8 @@ PROVIDER_PRESETS: dict[LLMProvider, dict[str, Any]] = {
     },
     "gemini": {
         "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "llm_model": "gemini-3.8-flash",
+        # free tier: 3.1-flash-lite = 15 RPM / 500 RPD; 3.8-flash всего 20 RPD (прогон эвалов = 52 запроса)
+        "llm_model": "gemini-3.1-flash-lite",
         "llm_reasoning_effort": "low",  # у Gemini 3 thinking не выключается
         "llm_reasoning_tokens": 1024,
         "llm_max_retries": 6,  # free tier + 503 «model overloaded»

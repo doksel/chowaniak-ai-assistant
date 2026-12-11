@@ -29,8 +29,8 @@ def test_groq_preset_uses_groq_key():
 
 
 def test_explicit_values_override_preset():
-    settings = make(llm_provider="gemini", gemini_api_key="g_test", llm_model="gemini-3.5-flash")
-    assert settings.llm_model == "gemini-3.5-flash"
+    settings = make(llm_provider="gemini", gemini_api_key="g_test", llm_model="gemini-3.8-flash")
+    assert settings.llm_model == "gemini-3.8-flash"
     assert settings.llm_reasoning_effort == "low"  # остальное — из пресета
 
 
