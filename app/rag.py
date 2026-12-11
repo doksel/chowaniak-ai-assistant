@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import time
 from datetime import date
@@ -12,6 +13,8 @@ from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.router import classify
 from app.search import search
+
+logger = logging.getLogger(__name__)
 
 # gpt-oss пишет «727 777 775» через узкие неразрывные пробелы и «31‑072» через U+2011:
 # выглядит так же, но ломает поиск по тексту, копирование и tel:-ссылки.
@@ -68,6 +71,7 @@ def parse_rag_answer(raw: str) -> RagAnswer:
     try:
         return RagAnswer.model_validate_json(raw)
     except ValidationError:
+        logger.warning("Unparseable model output (expected JSON): %.300s", raw)
         # fail-open: показываем текст, но без источников → код добавит контакт менеджера
         return RagAnswer(answer=raw, sources=[], missing="unparseable model output")
 
