@@ -49,7 +49,7 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model": settings.llm_model}
+    return {"status": "ok", "provider": settings.llm_provider, "model": settings.llm_model}
 
 
 @app.post("/chat", response_model=ChatResponse)

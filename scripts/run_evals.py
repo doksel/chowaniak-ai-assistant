@@ -120,7 +120,7 @@ def print_report(results: list[dict]) -> None:
 
     latencies = [r["seconds"] for r in results]
     print(
-        f"\nModel: {settings.llm_model}  top_k {settings.rag_top_k}"
+        f"\nModel: {settings.llm_provider} / {settings.llm_model}  top_k {settings.rag_top_k}"
         f"  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s"
     )
     print_latency_breakdown(results)

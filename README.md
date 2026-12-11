@@ -69,11 +69,11 @@ On qwen3:8b, thinking is off (about 100 completion tokens per answer) and almost
 
 ## Run locally
 
-The demo uses **Groq** (`openai/gpt-oss-120b`, free tier) for the LLM and a local **Ollama** for embeddings. The provider is just `.env`: any OpenAI-compatible API works without code changes.
+The demo uses **Groq** (`openai/gpt-oss-120b`, free tier) for the LLM and a local **Ollama** for embeddings. The provider is one line in `.env`: `LLM_PROVIDER=groq|gemini|ollama` picks a preset from `app/config.py`, and any `LLM_*` variable overrides it. All three are OpenAI-compatible, so the client code is the same.
 
 ```bash
 ollama pull embeddinggemma
-cp .env.example .env          # put your Groq key into LLM_API_KEY (never commit .env)
+cp .env.example .env          # put your key into GROQ_API_KEY or GEMINI_API_KEY (never commit .env)
 uv run fastapi dev app/main.py
 ```
 
@@ -83,7 +83,7 @@ uv run fastapi dev app/main.py
 
 Groq free tier (check your account's limits page): about 8k tokens/min and 200k tokens/day. One answer uses about 5k tokens, so expect 1–2 answers per minute. The SDK retries on 429 using `retry-after`.
 
-Fully local alternative: `ollama create qwen3-8b-16k -f Modelfile` (qwen3:8b with a 16k context; otherwise Ollama silently truncates to 4k), then switch `.env` to the Ollama block. `launchctl setenv OLLAMA_KEEP_ALIVE 1h && brew services restart ollama` keeps the model loaded between questions.
+Fully local alternative: `ollama create qwen3-8b-16k -f Modelfile` (qwen3:8b with a 16k context; otherwise Ollama silently truncates to 4k), then set `LLM_PROVIDER=ollama`. `launchctl setenv OLLAMA_KEEP_ALIVE 1h && brew services restart ollama` keeps the model loaded between questions.
 
 ## Embed the widget
 
