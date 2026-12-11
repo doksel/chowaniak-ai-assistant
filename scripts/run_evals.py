@@ -4,7 +4,7 @@ import re
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from app.config import settings
@@ -54,8 +54,11 @@ def answer_problems(case: dict, text: str) -> list[str]:
 async def run_case(case: dict) -> dict:
     started = time.perf_counter()
     try:
-        result = await answer(case["question"])
+        # кейсы с датами фиксируют «сегодня», чтобы результат не менялся со временем
+        today = date.fromisoformat(case["today"]) if case.get("today") else None
+        result = await answer(case["question"], today=today)
     except AIServiceError as error:  # один упавший запрос (например, 429) не должен ронять весь прогон
+        print(f"  ! {case['id']}: {error}", flush=True)
         result = {"answer": f"ERROR: {error}", "sources": [], "chunks": [], "answered_from_sources": None}
     seconds = time.perf_counter() - started
 
@@ -117,7 +120,7 @@ def print_report(results: list[dict]) -> None:
 
     latencies = [r["seconds"] for r in results]
     print(
-        f"\nModel: {settings.llm_model}  top_k {settings.rag_top_k}"
+        f"\nModel: {settings.llm_provider} / {settings.llm_model}  top_k {settings.rag_top_k}"
         f"  avg latency {sum(latencies) / len(latencies):.1f}s  max {max(latencies):.1f}s"
     )
     print_latency_breakdown(results)

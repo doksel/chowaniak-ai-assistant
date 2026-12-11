@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import time
 from datetime import date
@@ -6,11 +7,14 @@ from datetime import date
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.dates import mark_past_dates, today_local
 from app.language import DEFAULT_LANGUAGE, LANGUAGE_NAMES, Language, detect_language
 from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
 from app.router import classify
 from app.search import search
+
+logger = logging.getLogger(__name__)
 
 # gpt-oss пишет «727 777 775» через узкие неразрывные пробелы и «31‑072» через U+2011:
 # выглядит так же, но ломает поиск по тексту, копирование и tel:-ссылки.
@@ -67,6 +71,7 @@ def parse_rag_answer(raw: str) -> RagAnswer:
     try:
         return RagAnswer.model_validate_json(raw)
     except ValidationError:
+        logger.warning("Unparseable model output (expected JSON): %.300s", raw)
         # fail-open: показываем текст, но без источников → код добавит контакт менеджера
         return RagAnswer(answer=raw, sources=[], missing="unparseable model output")
 
@@ -89,7 +94,9 @@ def cited_sources(numbers: list[int], chunks: list[dict]) -> list[dict]:
     return sources
 
 
-async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> dict:
+async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE, today: date | None = None) -> dict:
+    """today можно передать явно — так эвалы с датами не зависят от реального календаря."""
+    today = today or today_local()
     language = detect_language(question, fallback=page_language)
     timings: dict[str, float] = {}
 
@@ -111,9 +118,13 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
     chunks = await asyncio.to_thread(search, question, settings.rag_top_k)
     timings["search_s"] = time.perf_counter() - started
 
-    system = SYSTEM_PROMPT.format(today=date.today().isoformat())
+    system = SYSTEM_PROMPT.format(today=today.isoformat())
+    # В prompt — копии chunks с метками [PAST]; в ответ API и эвалам уходят исходные chunks.
+    prompt_chunks = [{**chunk, "text": mark_past_dates(chunk["text"], today)} for chunk in chunks]
     started = time.perf_counter()
-    completion = await complete(system, build_user_message(question, chunks, LANGUAGE_NAMES[language]), json_mode=True)
+    completion = await complete(
+        system, build_user_message(question, prompt_chunks, LANGUAGE_NAMES[language]), json_mode=True
+    )
     timings["llm_s"] = time.perf_counter() - started
     timings["prompt_tokens"] = completion.prompt_tokens
     timings["completion_tokens"] = completion.completion_tokens

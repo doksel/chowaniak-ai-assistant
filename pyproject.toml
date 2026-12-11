@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.20.0",
     "beautifulsoup4>=4.15.0",
     "chromadb>=1.5.9",
     "fastapi[standard]>=0.165.0",
