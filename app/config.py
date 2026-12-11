@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     embedding_model: str = "embeddinggemma"
     site_base_url: str = "https://chowaniak-school.pl"
+    # «Сегодня» считаем по времени школы, а не сервера (в облаке сервер обычно в UTC).
+    timezone: str = "Europe/Warsaw"
     # Сколько chunks отдаём модели. Меньше — быстрее (короче prompt), но выше риск промаха retrieval.
     rag_top_k: int = 8
     # С каких сайтов браузер может звать API. "*" — для демо на любом сайте;

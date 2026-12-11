@@ -6,6 +6,7 @@ from datetime import date
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.dates import mark_past_dates, today_local
 from app.language import DEFAULT_LANGUAGE, LANGUAGE_NAMES, Language, detect_language
 from app.llm import complete
 from app.prompts import SYSTEM_PROMPT, build_user_message
@@ -89,7 +90,9 @@ def cited_sources(numbers: list[int], chunks: list[dict]) -> list[dict]:
     return sources
 
 
-async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> dict:
+async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE, today: date | None = None) -> dict:
+    """today можно передать явно — так эвалы с датами не зависят от реального календаря."""
+    today = today or today_local()
     language = detect_language(question, fallback=page_language)
     timings: dict[str, float] = {}
 
@@ -111,9 +114,13 @@ async def answer(question: str, page_language: Language = DEFAULT_LANGUAGE) -> d
     chunks = await asyncio.to_thread(search, question, settings.rag_top_k)
     timings["search_s"] = time.perf_counter() - started
 
-    system = SYSTEM_PROMPT.format(today=date.today().isoformat())
+    system = SYSTEM_PROMPT.format(today=today.isoformat())
+    # В prompt — копии chunks с метками [PAST]; в ответ API и эвалам уходят исходные chunks.
+    prompt_chunks = [{**chunk, "text": mark_past_dates(chunk["text"], today)} for chunk in chunks]
     started = time.perf_counter()
-    completion = await complete(system, build_user_message(question, chunks, LANGUAGE_NAMES[language]), json_mode=True)
+    completion = await complete(
+        system, build_user_message(question, prompt_chunks, LANGUAGE_NAMES[language]), json_mode=True
+    )
     timings["llm_s"] = time.perf_counter() - started
     timings["prompt_tokens"] = completion.prompt_tokens
     timings["completion_tokens"] = completion.completion_tokens
