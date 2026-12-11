@@ -4,7 +4,7 @@ import re
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from app.config import settings
@@ -54,7 +54,9 @@ def answer_problems(case: dict, text: str) -> list[str]:
 async def run_case(case: dict) -> dict:
     started = time.perf_counter()
     try:
-        result = await answer(case["question"])
+        # кейсы с датами фиксируют «сегодня», чтобы результат не менялся со временем
+        today = date.fromisoformat(case["today"]) if case.get("today") else None
+        result = await answer(case["question"], today=today)
     except AIServiceError as error:  # один упавший запрос (например, 429) не должен ронять весь прогон
         result = {"answer": f"ERROR: {error}", "sources": [], "chunks": [], "answered_from_sources": None}
     seconds = time.perf_counter() - started
