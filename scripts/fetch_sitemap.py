@@ -14,17 +14,20 @@ EXCLUDED_SLUGS = {
     "ostrze-enie-o-u-ywaniu-plikow-cookies-w-serwisie",
     "formularz-rejestracyjny",
     "polityka-prywatnosci",
-}
-
-# Pages from the site menu that are not in sitemap.xml
-EXCLUDED_SLUGS = {
-    "ostrze-enie-o-u-ywaniu-plikow-cookies-w-serwisie",
-    "formularz-rejestracyjny",
-    "polityka-prywatnosci",
     # Broken URLs in sitemap.xml: 404 (page renamed) and 500 (server error)
     "przygotowanie-do-egzaminu-osmoklasisty-w-krakowie",
     "przygotowanie-do-matury-i-egzaminu-osmoklasisty-w-krakowie",
 }
+
+# Pages from the site menu that are not in sitemap.xml
+EXTRA_PATHS = [
+    "/uk/page/zerowka",
+    "/uk/page/nauka-jezyka-angielskiego-na-malcie",
+    "/uk/page/studia-na-slowacji",
+    "/uk/page/regulamin-egzaminow-telc-z-jezyka-polskiego-organizowanych-przez-centrum-edukacyjne-chowaniak",
+    "/uk/page/przygotowanie-do-egzaminu-osmoklasisty",
+]
+
 
 def page_type(url: str) -> str:
     # "/uk/page/contacts" → ["uk", "page", "contacts"] → "page"
